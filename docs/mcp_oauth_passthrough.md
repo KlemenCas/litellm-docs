@@ -161,7 +161,7 @@ Enterprise callers with a shared IdP (such as Microsoft Entra or ADFS) often sen
 
 Verification fails closed. If the token has an invalid signature, is expired, is opaque, or fails the server's `accepted_audiences` check, LiteLLM rejects the request with `401` and never calls the upstream MCP server or logs spend. If any entry in `required_scopes` is missing from the claim named by `scopes_jwt_field` (default `scp`, supporting either a space-separated string or a JSON array of strings), LiteLLM rejects the request with `403 insufficient_scope`. If the caller sends `x-litellm-team-id`, LiteLLM verifies that the signed JWT's team claim grants that team and rejects ungranted headers with `403`. LiteLLM virtual keys (`sk-...`) are always stripped and never forwarded, even when `forward_authorized_token` is `true`.
 
-Per-server `accepted_audiences` isolates tokens across routes. A JWT minted for one MCP server audience is rejected on `/chat/completions` and on other MCP servers. On the shared `/mcp` route, LiteLLM narrows forwarding candidates to servers whose `accepted_audiences` match the token's `aud` claim and then runs full cryptographic verification on those candidates.
+Per-server `accepted_audiences` isolates tokens across MCP servers when each server has its own audience. To also stop an MCP-scoped token from being accepted on `/chat/completions` or other non-MCP routes that trust the same issuer, configure a separate global or per-issuer JWT audience on the proxy (for example `JWT_AUDIENCE` or per-issuer `audience`), because gateway JWT validation leaves audience checks off on non-MCP routes unless configured. On the shared `/mcp` route, LiteLLM narrows forwarding candidates to servers whose `accepted_audiences` match the token's `aud` claim and then runs full cryptographic verification on those candidates.
 
 #### Microsoft Entra app-only example
 
@@ -201,7 +201,7 @@ mcp_servers:
 
 #### Security trade-offs
 
-Reusing one JWT for both gateway admission and upstream tool calls means the upstream MCP server receives the same bearer token LiteLLM validated. Always pair `forward_authorized_token: true` with a narrow per-server `accepted_audiences` list so that a compromised upstream server cannot replay the token against `/chat/completions` or another MCP server. Keep global LiteLLM JWT audiences separate from per-server MCP audiences.
+Reusing one JWT for both gateway admission and upstream tool calls means the upstream MCP server receives the same bearer token LiteLLM validated. Always pair `forward_authorized_token: true` with a narrow per-server `accepted_audiences` list and enforce a separate global or per-issuer JWT audience on non-MCP proxy routes so that a compromised upstream server cannot replay the token against `/chat/completions` or another MCP server.
 
 #### Migrating from `delegate_auth_to_upstream`
 
